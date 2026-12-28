@@ -5,15 +5,17 @@ import pytest
 from spotify_tools import auth, cli
 
 
-def track(uri, name, artist, release="2000-01-01", local=False):
+def track(uri, name, artist, release="2000-01-01", local=False, isrc=None, album="Album", ms=180_000, album_type="album", playable=True):
     return {
         "uri": uri if ":" in uri else f"spotify:track:{uri}",
         "type": "track",
         "name": name,
         "artists": [{"name": artist}],
-        "album": {"name": "Album", "release_date": release},
-        "duration_ms": 180_000,
+        "album": {"id": album, "name": album, "album_type": album_type, "release_date": release},
+        "duration_ms": ms,
         "is_local": local,
+        "is_playable": playable,
+        "external_ids": {"isrc": isrc} if isrc else {},
     }
 
 
@@ -81,6 +83,11 @@ class FakeSpotify:
         items = self.lists[playlist_id]["uris"]
         items[:] = [u for u in items if u not in uris]
         self.writes.append("remove")
+
+    def current_user_saved_tracks_delete(self, uris):
+        assert 0 < len(uris) <= 40
+        self.saved = [u for u in self.saved if u not in uris]
+        self.writes.append("unlike")
 
     def tracks(self, uris):
         assert len(uris) <= 50

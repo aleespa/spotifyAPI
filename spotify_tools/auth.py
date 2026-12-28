@@ -11,6 +11,7 @@ from .errors import ToolError
 
 SCOPES = " ".join([
     "user-library-read",
+    "user-library-modify",
     "user-top-read",
     "playlist-read-private",
     "playlist-read-collaborative",

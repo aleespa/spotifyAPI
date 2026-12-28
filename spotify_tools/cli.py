@@ -13,7 +13,7 @@ from . import analysis, changes, history
 from .auth import CACHE_PATH, connect
 from .catalogue import release_years
 from .errors import ToolError
-from .library import Library
+from .library import LIKED, Library
 from .models import parse_track
 
 LOOKUP_CACHE = Path(".spotify-tools-cache.json")
@@ -181,7 +181,12 @@ def cmd_year_playlists(app: App) -> None:
 
 
 def cmd_dedupe(app: App) -> None:
-    run_plan(changes.dedupe(app.library, app.args.playlist, app.args.by_song), app.args.apply)
+    args = app.args
+    if args.playlist.casefold() == LIKED:
+        plan = changes.dedupe_liked(app.library, args.keep)
+    else:
+        plan = changes.dedupe(app.library, args.playlist, args.by_song)
+    run_plan(plan, args.apply)
 
 
 def cmd_merge(app: App) -> None:
@@ -249,9 +254,11 @@ def build_parser() -> argparse.ArgumentParser:
     add_public(sub)
     add_apply(sub)
 
-    sub = command("dedupe", cmd_dedupe, "Remove repeated tracks from a playlist, after a backup")
-    sub.add_argument("playlist", help="playlist name, ID or link")
-    sub.add_argument("--by-song", action="store_true", help="match title and main artist, not the exact track")
+    sub = command("dedupe", cmd_dedupe, "Remove repeated tracks from a playlist or your liked songs, after a backup")
+    sub.add_argument("playlist", help=source_help)
+    sub.add_argument("--keep", choices=("original", "oldest"), default="original",
+                     help="for liked songs: keep the copy on the original album (default) or the one liked first")
+    sub.add_argument("--by-song", action="store_true", help="for playlists: match title and main artist, not the exact track")
     add_apply(sub)
 
     sub = command("merge", cmd_merge, "Combine playlists into a new one")

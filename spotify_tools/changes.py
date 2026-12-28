@@ -1,14 +1,19 @@
 """Changes to playlists. Each one is planned first and only written by apply()."""
 
 import json
+import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .analysis import duplicates, pick_for_year
+from .analysis import duplicates, pick_for_year, same_recordings
 from .errors import ToolError
 from .library import Library
 from .models import Track
+
+RELEASE_TYPES = {"album": 0, "single": 1, "compilation": 2}
+SPECIAL_EDITION = re.compile(r"\b(deluxe|expanded|anniversary|edition|sampler|bonus|especial)\b", re.IGNORECASE)
 
 
 @dataclass
@@ -82,7 +87,7 @@ def dedupe(library: Library, reference: str, by_song: bool) -> Plan:
     kept = {group[0].uri for group in groups}
 
     def step() -> str:
-        path = library.backup(playlist, tracks)
+        path = library.backup(playlist.id, playlist.name, tracks)
         # Spotify removes tracks by URI, which can take every copy with it, so
         # afterwards put back each kept track that went missing.
         library.remove(playlist.id, sorted(removed))
@@ -93,6 +98,50 @@ def dedupe(library: Library, reference: str, by_song: bool) -> Plan:
                 library.insert(playlist.id, uri, position)
         extra = len(entries) - len(final)
         return f'Removed {extra} duplicates from "{playlist.name}". Backup: {path}'
+
+    plan.steps.append(step)
+    return plan
+
+
+def dedupe_liked(library: Library, keep: str) -> Plan:
+    """Unlike extra copies of the same recording.
+
+    Keeps the copy on the original album, or the one that was liked first.
+    """
+    liked = library.liked()
+    liked_per_album = Counter(t.album_id for t in liked)
+
+    def rank(track: Track) -> tuple:
+        if keep == "oldest":
+            return not track.playable, track.added_at, track.uri
+        # Never keep a copy that Spotify no longer plays over one that it does.
+        # Original albums come before singles and compilations, standard editions
+        # before special ones, and earlier years before later ones. If that
+        # doesn't settle it, keep the album with most liked songs in one piece.
+        return (
+            not track.playable,
+            RELEASE_TYPES.get(track.album_type, 1),
+            bool(SPECIAL_EDITION.search(track.album)),
+            track.year or 9999,
+            -liked_per_album[track.album_id],
+            track.added_at,
+            track.uri,
+        )
+
+    plan = Plan()
+    extras = []
+    for group in same_recordings(liked):
+        first, *rest = sorted(group, key=rank)
+        extras += rest
+        plan.lines.append(f"{first}: keep {first.album}, unlike {', '.join(t.album for t in rest)}")
+    if not extras:
+        return Plan(["Your liked songs have no copies of the same recording"])
+    plan.lines.append(f"\n{len(extras)} of {len(liked)} liked songs to unlike")
+
+    def step() -> str:
+        path = library.backup("liked", "Removed from liked songs", extras)
+        library.unlike([t.uri for t in extras])
+        return f"Unliked {len(extras)} songs. Backup: {path}"
 
     plan.steps.append(step)
     return plan

@@ -11,6 +11,7 @@ from .models import Playlist, Track, parse_item, parse_playlist
 LIKED = "liked"
 PAGE_SIZE = 50
 WRITE_BATCH = 100
+LIBRARY_BATCH = 40
 
 
 class Library:
@@ -96,13 +97,17 @@ class Library:
         for start in range(0, len(uris), WRITE_BATCH):
             self.client.playlist_remove_all_occurrences_of_items(playlist_id, uris[start:start + WRITE_BATCH])
 
-    def backup(self, playlist: Playlist, tracks: list[Track]) -> Path:
+    def unlike(self, uris: list[str]) -> None:
+        for start in range(0, len(uris), LIBRARY_BATCH):
+            self.client.current_user_saved_tracks_delete(uris[start:start + LIBRARY_BATCH])
+
+    def backup(self, playlist_id: str, name: str, tracks: list[Track]) -> Path:
         self.backup_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-        path = self.backup_dir / f"{playlist.id}-{stamp}.json"
+        path = self.backup_dir / f"{playlist_id}-{stamp}.json"
         content = {
-            "id": playlist.id,
-            "name": playlist.name,
+            "id": playlist_id,
+            "name": name,
             "tracks": [
                 {"uri": t.uri, "title": str(t), "added_at": t.added_at, "is_local": t.is_local}
                 for t in tracks

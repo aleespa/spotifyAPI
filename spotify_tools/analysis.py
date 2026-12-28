@@ -44,6 +44,28 @@ def duplicates(tracks: Iterable[Track], by_song: bool = False) -> list[list[Trac
     return [group for group in groups.values() if len(group) > 1]
 
 
+def same_recordings(tracks: Iterable[Track], tolerance_ms: int = 3000) -> list[list[Track]]:
+    """Group tracks that are one recording on several releases.
+
+    They must share an ISRC and have nearly the same length, because labels
+    sometimes give two versions the same code.
+    """
+    by_code: dict[str, list[Track]] = {}
+    for track in tracks:
+        if track.isrc:
+            by_code.setdefault(track.isrc, []).append(track)
+    groups = []
+    for same_code in by_code.values():
+        group: list[Track] = []
+        for track in sorted(same_code, key=lambda t: t.duration_ms):
+            if group and track.duration_ms - group[0].duration_ms > tolerance_ms:
+                groups.append(group)
+                group = []
+            group.append(track)
+        groups.append(group)
+    return [group for group in groups if len(group) > 1]
+
+
 @dataclass(frozen=True)
 class Comparison:
     both: list[Track]
