@@ -102,7 +102,7 @@ class Library:
 
     def _drop_unliked(self, entries: Entries, total: int) -> Entries:
         """Find songs that are gone by binary search. Gives up when a full read is cheaper."""
-        requests_left = total // PAGE_SIZE
+        requests_left = total // PAGE_SIZE // 4
 
         def read(offset: int) -> list:
             nonlocal requests_left
