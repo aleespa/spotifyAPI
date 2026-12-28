@@ -221,7 +221,7 @@ def build_parser() -> argparse.ArgumentParser:
         sub.add_argument("--apply", action="store_true", help="make the change (default: preview)")
 
     def add_public(sub):
-        sub.add_argument("--public", action="store_true", help="make new playlists public")
+        sub.add_argument("--public", action="store_true", help="ask Spotify to make new playlists public")
 
     source_help = 'playlist name, ID or link, or "liked" for your liked songs'
 

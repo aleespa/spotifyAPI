@@ -54,7 +54,8 @@ These commands only show a preview until you add `--apply`.
 | `spotify-tools merge "Road trip" liked --into "Everything"` | Combines playlists into a new one |
 | `spotify-tools restore backups/<file>.json` | Recreates a playlist from a backup, as a new playlist |
 
-New playlists are private unless you add `--public`. `dedupe` saves a backup in `backups/` first. When Spotify removes every
+New playlists are requested as private unless you add `--public`, but Spotify can ignore that. To be sure, use
+**Make private** in the Spotify app, because its API has no setting that restricts who can open a playlist. `dedupe` saves a backup in `backups/` first. When Spotify removes every
 copy of a track, `dedupe` puts one back, so its "date added" becomes today.
 
 `dedupe liked` compares the recording code (ISRC) and length, so live versions, remixes and different performances stay.
