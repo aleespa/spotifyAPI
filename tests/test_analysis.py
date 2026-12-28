@@ -1,5 +1,6 @@
 import json
 import zipfile
+from datetime import datetime, timedelta
 
 import pytest
 from conftest import track
@@ -108,7 +109,8 @@ def test_long_rate_limits_stop_with_a_message(monkeypatch, wait, stops):
     response = HTTPResponse(status=429, headers={"Retry-After": wait})
     retry = auth.build_session().get_adapter("https://api.spotify.com").max_retries
     if stops:
-        with pytest.raises(ToolError, match="quota is used up"):
+        expected = datetime.now() + timedelta(seconds=int(wait))
+        with pytest.raises(ToolError, match=f"after {expected:%Y-%m-%d}"):
             retry.sleep(response)
         assert slept == []
     else:

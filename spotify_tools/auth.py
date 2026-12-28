@@ -34,7 +34,9 @@ class ShortRetry(Retry):
     """
 
     def sleep_for_retry(self, response) -> bool:
-        wait = self.get_retry_after(response) or 0
+        # Read the header itself, because urllib3 cuts long waits down to six hours.
+        header = response.headers.get("Retry-After", "")
+        wait = int(header) if header.isdigit() else 0
         if wait > LONGEST_WAIT:
             until = datetime.now() + timedelta(seconds=wait)
             raise QuotaError(f"Spotify's request quota is used up. Try again after {until:%Y-%m-%d %H:%M}.")
