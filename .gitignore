@@ -159,3 +159,14 @@ cython_debug/
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 .idea/
 credentials.toml
+# Playlist backups written by spotify-tools
+backups/
+
+# Song and genre lookups saved by spotify-tools
+.spotify-tools-cache.json
+
+# Spotify data exports, which contain personal data such as IP addresses
+my_spotify_data*
+Spotify*Streaming*History*/
+Spotify Account Data/
+Streaming*History*.json
