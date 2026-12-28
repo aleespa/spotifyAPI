@@ -14,7 +14,6 @@ class Track:
     duration_ms: int = 0
     added_at: str = ""
     is_local: bool = False
-    artist_ids: tuple[str, ...] = ()
 
     @property
     def artist(self) -> str:
@@ -60,17 +59,15 @@ def parse_item(entry: dict) -> Track | None:
 
 def parse_track(data: dict, added_at: str = "", is_local: bool = False) -> Track:
     album = data.get("album") or {}
-    artists = data.get("artists") or []
     return Track(
         uri=data["uri"],
         name=data.get("name") or "",
-        artists=tuple(a.get("name") or "" for a in artists),
+        artists=tuple(a.get("name") or "" for a in data.get("artists") or []),
         album=album.get("name") or "",
         release_date=album.get("release_date") or "",
         duration_ms=data.get("duration_ms") or 0,
         added_at=added_at,
         is_local=is_local or bool(data.get("is_local")),
-        artist_ids=tuple(a.get("id") or "" for a in artists),
     )
 
 

@@ -18,10 +18,10 @@ six months, so you'll be asked again now and then.
 
 | Command | What it shows |
 | --- | --- |
-| `spotify-tools listening my_spotify_data.zip --from 2024-01-01 --to 2024-12-31` | Listening time, top artists and songs, release years and genres for any period |
+| `spotify-tools listening my_spotify_data.zip --from 2024-01-01 --to 2024-12-31` | Listening time, top artists and songs, and release years for any period |
 | `spotify-tools top --period 1year` | Your top artists and songs as Spotify ranks them (`4weeks`, `6months` or `1year`) |
 | `spotify-tools playlists` | Your playlists and their IDs |
-| `spotify-tools stats "Road trip" --genres` | Artists, release decades, dates added and genres. Uses your liked songs if you give no playlist |
+| `spotify-tools stats "Road trip"` | Artists, release decades and dates added. Uses your liked songs if you give no playlist |
 | `spotify-tools duplicates "Road trip" --by-song` | Repeated tracks |
 | `spotify-tools compare "Road trip" liked --list` | What two playlists share |
 
@@ -30,22 +30,16 @@ six months, so you'll be asked again now and then.
 Spotify's API doesn't offer long-term listening history, so `listening` reads the files Spotify sends you. Request
 **Extended streaming history** from the [privacy page](https://www.spotify.com/account/privacy/) of your
 account. It covers the life of your account. The smaller "Account data" export also works, but it covers one
-year and can't show release years or genres.
+year and can't show release years.
 
 - Plays under 30 seconds count towards listening time but not rankings. Change this with `--min-seconds`.
 - Days follow your computer's time zone.
 - Release years are those of the album Spotify links to, so a remaster or compilation can look newer than the song.
-- `--offline` skips release years and genres, and then needs no sign-in.
+- Release years are saved in `.spotify-tools-cache.json`, so later runs are quicker.
+- `--offline` skips release years, and then needs no sign-in.
 
 The export contains personal data such as IP addresses. Git ignores the usual file names, but
 check before you commit.
-
-### Genres
-
-Genres belong to artists, not songs. Spotify's documentation no longer lists them, so it may return few or
-none. To fill the gaps from [MusicBrainz](https://musicbrainz.org), set `musicbrainz_contact` in
-`credentials.toml`. MusicBrainz receives that contact and the Spotify IDs of the artists it looks up. It allows one request
-per second, so the first run takes a few minutes. Answers are saved in `.spotify-tools-cache.json`; delete it to look everything up again.
 
 ## Change
 

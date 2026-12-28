@@ -10,15 +10,14 @@ import requests
 from spotipy.exceptions import SpotifyException, SpotifyOauthError
 
 from . import analysis, changes, history
-from .auth import CACHE_PATH, connect, load_config
-from .catalogue import Catalogue, GenreStats, MusicBrainz, count_genres
+from .auth import CACHE_PATH, connect
+from .catalogue import release_years
 from .errors import ToolError
 from .library import Library
-from .models import Track, parse_track
+from .models import parse_track
 
 LOOKUP_CACHE = Path(".spotify-tools-cache.json")
 PERIODS = {"4weeks": "short_term", "6months": "medium_term", "1year": "long_term"}
-NO_GENRES = "None found. See 'Genres' in the README for a second source."
 
 
 def parse_years(values: list[str]) -> list[int]:
@@ -66,14 +65,6 @@ def decades(years: Counter) -> list[tuple[str, int]]:
     return [(f"{decade}s", count) for decade, count in sorted(counts.items())]
 
 
-def show_genres(result: GenreStats, unit: str) -> None:
-    if not result.top:
-        print(f"\nGenres\n  {NO_GENRES}")
-        return
-    share = round(100 * result.covered / result.total)
-    table(f"Genres (known for {share}% of {unit})", result.top)
-
-
 class App:
     """Connects to Spotify only when a command needs it."""
 
@@ -90,10 +81,6 @@ class App:
     @property
     def library(self) -> Library:
         return Library(self.client)
-
-    def catalogue(self) -> Catalogue:
-        contact = load_config(self.args.credentials).get("musicbrainz_contact")
-        return Catalogue(self.client, LOOKUP_CACHE, MusicBrainz(contact) if contact else None)
 
 
 def cmd_listening(app: App) -> None:
@@ -115,16 +102,12 @@ def cmd_listening(app: App) -> None:
     if args.offline:
         return
     if not any(p.uri for p in counted):
-        print("\nRelease years and genres need the extended streaming history, which identifies each song.")
+        print("\nRelease years need the extended streaming history, which identifies each song.")
         return
-    catalogue = app.catalogue()
-    details = catalogue.details(p.uri for p in counted)
-    known = [details[p.uri] for p in counted if p.uri in details]
-    years = Counter(d.year for d in known if d.year)
+    known = release_years(app.client, (p.uri for p in counted), LOOKUP_CACHE)
+    years = Counter(known[p.uri] for p in counted if p.uri in known)
     table("Release decades (plays)", decades(years))
     table("Top release years (plays)", years.most_common(args.top))
-    artists = Counter(d.artist_id for d in known if d.artist_id)
-    show_genres(count_genres(catalogue, artists, args.genre_artists, args.top), "plays")
 
 
 def cmd_top(app: App) -> None:
@@ -138,8 +121,6 @@ def cmd_top(app: App) -> None:
     for number, track in enumerate(tracks[:app.args.top], 1):
         print(f"  {number:>2}. {track}")
     table("Release decades of your top 50 songs", decades(Counter(t.year for t in tracks if t.year)))
-    ids = Counter(a["id"] for a in artists)
-    show_genres(count_genres(app.catalogue(), ids, 50, app.args.top), "your top artists")
 
 
 def cmd_playlists(app: App) -> None:
@@ -158,9 +139,6 @@ def cmd_stats(app: App) -> None:
     if result.unknown_year:
         print(f"  Unknown: {result.unknown_year}")
     table("Year added", result.added_years)
-    if app.args.genres:
-        artists = Counter(t.artist_ids[0] for t in tracks if t.artist_ids and t.artist_ids[0])
-        show_genres(count_genres(app.catalogue(), artists, app.args.genre_artists, app.args.top), "tracks")
 
 
 def cmd_duplicates(app: App) -> None:
@@ -229,10 +207,6 @@ def build_parser() -> argparse.ArgumentParser:
     def add_top(sub):
         sub.add_argument("--top", type=positive, default=10, help="length of each ranking (default 10)")
 
-    def add_genre_artists(sub):
-        sub.add_argument("--genre-artists", type=positive, default=200,
-                         help="look up genres for this many of the top artists (default 200)")
-
     def add_apply(sub):
         sub.add_argument("--apply", action="store_true", help="make the change (default: preview)")
 
@@ -246,9 +220,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--from", dest="start", type=date.fromisoformat, metavar="YYYY-MM-DD", help="first day")
     sub.add_argument("--to", dest="end", type=date.fromisoformat, metavar="YYYY-MM-DD", help="last day")
     sub.add_argument("--min-seconds", type=int, default=30, help="shorter plays don't count in rankings (default 30)")
-    sub.add_argument("--offline", action="store_true", help="skip release years and genres, which need Spotify")
+    sub.add_argument("--offline", action="store_true", help="skip release years, which need Spotify")
     add_top(sub)
-    add_genre_artists(sub)
 
     sub = command("top", cmd_top, "Your top artists and songs as Spotify calculates them")
     sub.add_argument("--period", choices=PERIODS, default="6months", help="approximate period (default 6months)")
@@ -258,9 +231,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = command("stats", cmd_stats, "Artists, release decades and dates of a playlist")
     sub.add_argument("source", nargs="?", default="liked", help=source_help)
-    sub.add_argument("--genres", action="store_true", help="also look up genres")
     add_top(sub)
-    add_genre_artists(sub)
 
     sub = command("duplicates", cmd_duplicates, "Find repeated tracks")
     sub.add_argument("source", help=source_help)

@@ -5,12 +5,12 @@ import pytest
 from spotify_tools import auth, cli
 
 
-def track(uri, name, artist, release="2000-01-01", local=False, genre_id=None):
+def track(uri, name, artist, release="2000-01-01", local=False):
     return {
         "uri": uri if ":" in uri else f"spotify:track:{uri}",
         "type": "track",
         "name": name,
-        "artists": [{"name": artist, "id": genre_id or f"id-{artist}"}],
+        "artists": [{"name": artist}],
         "album": {"name": "Album", "release_date": release},
         "duration_ms": 180_000,
         "is_local": local,
@@ -22,7 +22,6 @@ class FakeSpotify:
 
     def __init__(self):
         self.catalogue = {}
-        self.genres = {}
         self.saved = []
         self.lists = {}
         self.writes = []
@@ -88,13 +87,8 @@ class FakeSpotify:
         self.lookups += 1
         return {"tracks": [self.catalogue.get(u) for u in uris]}
 
-    def artists(self, ids):
-        assert len(ids) <= 50
-        self.lookups += 1
-        return {"artists": [{"id": i, "genres": self.genres.get(i, [])} for i in ids]}
-
     def current_user_top_artists(self, limit, time_range):
-        return {"items": [{"id": "id-Abba", "name": "Abba"}]}
+        return {"items": [{"name": "Abba"}]}
 
     def current_user_top_tracks(self, limit, time_range):
         return {"items": list(self.catalogue.values())}

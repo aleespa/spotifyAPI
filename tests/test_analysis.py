@@ -5,7 +5,7 @@ import pytest
 from conftest import track
 from spotipy.exceptions import SpotifyOauthError
 
-from spotify_tools import auth, catalogue, cli
+from spotify_tools import auth, cli
 from spotify_tools.errors import ToolError
 
 
@@ -26,7 +26,6 @@ def play(ts, name, artist, uri, ms=200_000):
 @pytest.fixture
 def export(tmp_path, spotify):
     spotify.put(track("a", "One", "Abba", "1976"), track("b", "Two", "Blur", "1994"))
-    spotify.genres = {"id-Abba": ["pop", "disco"]}
     first = [
         play("2023-12-31T23:59:59Z", "One", "Abba", "a"),
         play("2024-01-01T00:00:00Z", "One", "Abba", "a"),
@@ -52,7 +51,7 @@ def test_listening_for_a_period(run, export, spotify):
     out = run("listening", export, "--from", "2024-01-01", "--to", "2024-12-31")
     assert "0 h 10 min listened, 3 plays of 30 s or more" in out
     assert "3 songs by 3 artists" in out
-    for label in ("2024-01", "1970s", "1990s", "pop", "Genres (known for 50% of plays)"):
+    for label in ("2024-01", "1970s", "1990s"):
         assert label in out
     assert "2023" not in out
 
@@ -75,10 +74,9 @@ def test_account_data_history(run, tmp_path):
 
 def test_top_and_stats(run, spotify):
     spotify.saved = spotify.put(track("a", "One", "Abba", "1976"), track("b", "Two", "Abba", ""))
-    spotify.genres = {"id-Abba": ["pop"]}
-    assert "pop" in run("top", "--period", "4weeks")
-    out = run("stats", "--genres")
-    assert "2 tracks, 1 artists" in out and "Unknown: 1" in out and "pop" in out
+    assert "1970s" in run("top", "--period", "4weeks")
+    out = run("stats")
+    assert "2 tracks, 1 artists" in out and "Unknown: 1" in out
 
 
 def test_compare_and_duplicates(run, spotify):
@@ -89,40 +87,6 @@ def test_compare_and_duplicates(run, spotify):
     assert "In both: 1\n  Blur - B" in out and "Only in One: 1" in out and "Only in Two: 1" in out
     assert "2x  Abba - A" in run("duplicates", "One")
     assert "Mix" not in run("playlists")
-
-
-class Response:
-    def __init__(self, status, data=None):
-        self.status_code, self.data = status, data
-
-    def json(self):
-        return self.data
-
-    def raise_for_status(self):
-        assert self.status_code == 200
-
-
-def test_musicbrainz_fills_gaps(spotify, tmp_path):
-    waits = []
-
-    class Session:
-        replies = [
-            Response(503),
-            Response(200, {"resource": "https://open.spotify.com/artist/x", "relations": [{"artist": {"id": "mb"}}]}),
-            Response(200, {"genres": [{"name": "indie", "count": 1}, {"name": "rock", "count": 9}]}),
-        ]
-
-        def get(self, url, params, headers, timeout):
-            assert "me@example.com" in headers["User-Agent"]
-            return self.replies.pop(0)
-
-    source = catalogue.MusicBrainz("me@example.com", Session(), waits.append)
-    cache = tmp_path / "cache.json"
-    result = catalogue.Catalogue(spotify, cache, source).genres(["x", "y"])
-    assert result == {"x": ["rock", "indie"], "y": []}
-    assert all(w >= 1 for w in waits)
-    # Session has no replies left, so this only passes if the cache is used.
-    assert catalogue.Catalogue(spotify, cache, source).genres(["x", "y"]) == result
 
 
 def test_credentials(tmp_path, monkeypatch):
