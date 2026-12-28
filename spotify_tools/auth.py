@@ -2,10 +2,14 @@
 
 import os
 import tomllib
+from datetime import datetime, timedelta
 from pathlib import Path
 
+import requests
 import spotipy
+from requests.adapters import HTTPAdapter
 from spotipy.oauth2 import SpotifyOAuth
+from urllib3.util import Retry
 
 from .errors import ToolError
 
@@ -20,6 +24,34 @@ SCOPES = " ".join([
 ])
 KEYS = ("client_id", "client_secret", "redirect_uri")
 CACHE_PATH = Path(".cache")
+LONGEST_WAIT = 60  # Seconds
+
+
+class ShortRetry(Retry):
+    """Waits out brief rate limits, but stops when Spotify's quota is used up.
+
+    That can take a day to reset, and spotipy would wait silently.
+    """
+
+    def sleep_for_retry(self, response) -> bool:
+        wait = self.get_retry_after(response) or 0
+        if wait > LONGEST_WAIT:
+            until = datetime.now() + timedelta(seconds=wait)
+            raise ToolError(f"Spotify's request quota is used up. Try again after {until:%Y-%m-%d %H:%M}.")
+        return super().sleep_for_retry(response)
+
+
+def build_session() -> requests.Session:
+    session = requests.Session()
+    retry = ShortRetry(
+        total=3,
+        read=False,
+        backoff_factor=0.3,
+        status_forcelist=(429, 500, 502, 503, 504),
+        allowed_methods=("GET", "POST", "PUT", "DELETE"),
+    )
+    session.mount("https://", HTTPAdapter(max_retries=retry))
+    return session
 
 
 def load_config(path: Path) -> dict:
@@ -48,4 +80,4 @@ def load_credentials(path: Path) -> dict[str, str]:
 
 def connect(path: Path) -> spotipy.Spotify:
     auth = SpotifyOAuth(**load_credentials(path), scope=SCOPES, cache_path=str(CACHE_PATH))
-    return spotipy.Spotify(auth_manager=auth)
+    return spotipy.Spotify(auth_manager=auth, requests_session=build_session())

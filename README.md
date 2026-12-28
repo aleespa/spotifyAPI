@@ -60,6 +60,10 @@ copy of a track, `dedupe` puts one back, so its "date added" becomes today.
 The original album is a guess from the release type, the edition name and the year, so check the preview.
 Its backup holds the songs it removed, and `restore` puts them in a playlist.
 
+Spotify limits how many requests your app can make. Each command that reads liked songs makes one request per 50
+songs, so running several in a row on a large library can use up the quota for about a day. The tools stop and say
+when to try again.
+
 Run any command with `--help` for all its options.
 
 ## Tests
