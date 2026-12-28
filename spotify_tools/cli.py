@@ -11,12 +11,13 @@ from spotipy.exceptions import SpotifyException, SpotifyOauthError
 
 from . import analysis, changes, history
 from .auth import CACHE_PATH, connect
+from .cache import Cache
 from .catalogue import release_years
 from .errors import ToolError
 from .library import LIKED, Library
 from .models import parse_track
 
-LOOKUP_CACHE = Path(".spotify-tools-cache.json")
+CACHE_FOLDER = Path(".spotify-tools-cache")
 PERIODS = {"4weeks": "short_term", "6months": "medium_term", "1year": "long_term"}
 
 
@@ -71,6 +72,7 @@ class App:
     def __init__(self, args):
         self.args = args
         self._client = None
+        self.cache = Cache(CACHE_FOLDER, args.refresh)
 
     @property
     def client(self):
@@ -80,7 +82,7 @@ class App:
 
     @property
     def library(self) -> Library:
-        return Library(self.client)
+        return Library(self.client, self.cache)
 
 
 def cmd_listening(app: App) -> None:
@@ -104,9 +106,11 @@ def cmd_listening(app: App) -> None:
     if not any(p.uri for p in counted):
         print("\nRelease years need the extended streaming history, which identifies each song.")
         return
-    known = release_years(app.client, (p.uri for p in counted), LOOKUP_CACHE)
+    most_played = [uri for uri, _ in Counter(p.uri for p in counted).most_common()]
+    known = release_years(app.client, most_played, CACHE_FOLDER / "release-years.json", app.cache.liked() or [])
     years = Counter(known[p.uri] for p in counted if p.uri in known)
-    table("Release decades (plays)", decades(years))
+    share = round(100 * years.total() / len(counted))
+    table(f"Release decades (known for {share}% of plays)", decades(years))
     table("Top release years (plays)", years.most_common(args.top))
 
 
@@ -202,6 +206,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="spotify-tools", description=__doc__)
     parser.description = "Analyse your Spotify listening and change your playlists."
     parser.add_argument("--credentials", type=Path, default=Path("credentials.toml"), help="credentials file")
+    parser.add_argument("--refresh", action="store_true", help="read everything from Spotify again")
     commands = parser.add_subparsers(title="commands", required=True, metavar="COMMAND")
 
     def command(name, handler, help_text):

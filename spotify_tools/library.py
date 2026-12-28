@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 
+from .cache import Cache, Entries
 from .errors import ToolError
 from .models import Playlist, Track, parse_item, parse_playlist
 
@@ -14,9 +15,14 @@ WRITE_BATCH = 100
 LIBRARY_BATCH = 40
 
 
+def _key(entry: Track | None) -> tuple[str, str] | None:
+    return (entry.uri, entry.added_at) if entry else None
+
+
 class Library:
-    def __init__(self, client, backup_dir: Path = Path("backups")):
+    def __init__(self, client, cache: Cache, backup_dir: Path = Path("backups")):
         self.client = client
+        self.cache = cache
         self.backup_dir = backup_dir
         self._user_id = None
         self._playlists = None
@@ -66,13 +72,77 @@ class Library:
         return matches[0] if matches else None
 
     def liked(self) -> list[Track]:
+        entries = self._update_liked(self.cache.liked() or [])
+        self.cache.save_liked(entries)
+        return [t for t in entries if t]
+
+    def _update_liked(self, saved: Entries) -> Entries:
+        """Bring the saved copy up to date, reading as little as possible.
+
+        Spotify lists the newest likes first and gives the total. New likes are
+        therefore at the top, and a total that is too low means that songs were
+        unliked further down.
+        """
+        positions = {_key(entry): i for i, entry in enumerate(saved) if entry}
         page = self.client.current_user_saved_tracks(limit=PAGE_SIZE)
-        return [t for t in map(parse_item, self._pages(page)) if t]
+        total = page["total"]
+        new: Entries = []
+        for entry in map(parse_item, self._pages(page)):
+            if _key(entry) in positions:
+                entries = new + saved[positions[_key(entry)]:]
+                break
+            new.append(entry)
+        else:
+            return new  # Nothing saved matched, so this was a full read.
+        if len(entries) > total:
+            entries = self._drop_unliked(entries, total)
+        if len(entries) == total:
+            return entries
+        return [parse_item(item) for item in self._pages(self.client.current_user_saved_tracks(limit=PAGE_SIZE))]
+
+    def _drop_unliked(self, entries: Entries, total: int) -> Entries:
+        """Find songs that are gone by binary search. Gives up when a full read is cheaper."""
+        requests_left = total // PAGE_SIZE
+
+        def read(offset: int) -> list:
+            nonlocal requests_left
+            requests_left -= 1
+            page = self.client.current_user_saved_tracks(limit=PAGE_SIZE, offset=offset)
+            return [_key(parse_item(item)) for item in page["items"]]
+
+        start = 0  # Everything before this is known to match.
+        while len(entries) > total and requests_left > 0:
+            low, high = start, total
+            while low < high and requests_left > 0:
+                middle = (low + high) // 2
+                actual = read(middle)
+                same = 0
+                while same < len(actual) and actual[same] == _key(entries[middle + same]):
+                    same += 1
+                if same == 0:
+                    high = middle
+                else:
+                    low = middle + same
+                    if same < len(actual):
+                        high = low
+            if low < high:
+                break
+            # The songs from here to the next one that Spotify still has are gone.
+            following = read(low)[0] if low < total else None
+            while len(entries) > total and (low >= total or _key(entries[low]) != following):
+                del entries[low]
+            start = low
+        return entries
 
     def entries(self, playlist: Playlist) -> list[Track | None]:
         """Every entry in order. None marks an episode or a track that is gone."""
+        saved = self.cache.playlist(playlist.id, playlist.snapshot)
+        if saved is not None:
+            return saved
         page = self.client.playlist_items(playlist.id, limit=PAGE_SIZE)
-        return [parse_item(item) for item in self._pages(page)]
+        entries = [parse_item(item) for item in self._pages(page)]
+        self.cache.save_playlist(playlist.id, playlist.snapshot, entries)
+        return entries
 
     def tracks(self, source: str) -> list[Track]:
         """Tracks of a playlist, or of your liked songs when source is "liked"."""
@@ -86,20 +156,27 @@ class Library:
         return data["id"]
 
     def add(self, playlist_id: str, uris: list[str]) -> None:
+        self.cache.forget_playlist(playlist_id)
         for start in range(0, len(uris), WRITE_BATCH):
             self.client.playlist_add_items(playlist_id, uris[start:start + WRITE_BATCH])
 
     def insert(self, playlist_id: str, uri: str, position: int) -> None:
+        self.cache.forget_playlist(playlist_id)
         self.client.playlist_add_items(playlist_id, [uri], position=position)
 
     def remove(self, playlist_id: str, uris: list[str]) -> None:
         """Remove every occurrence of each URI."""
+        self.cache.forget_playlist(playlist_id)
         for start in range(0, len(uris), WRITE_BATCH):
             self.client.playlist_remove_all_occurrences_of_items(playlist_id, uris[start:start + WRITE_BATCH])
 
     def unlike(self, uris: list[str]) -> None:
         for start in range(0, len(uris), LIBRARY_BATCH):
-            self.client.current_user_saved_tracks_delete(uris[start:start + LIBRARY_BATCH])
+            batch = uris[start:start + LIBRARY_BATCH]
+            self.client.current_user_saved_tracks_delete(batch)
+            saved = self.cache.liked()
+            if saved:
+                self.cache.save_liked([t for t in saved if not t or t.uri not in batch])
 
     def backup(self, playlist_id: str, name: str, tracks: list[Track]) -> Path:
         self.backup_dir.mkdir(parents=True, exist_ok=True)

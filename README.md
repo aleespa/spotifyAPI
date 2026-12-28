@@ -35,7 +35,8 @@ year and can't show release years.
 - Plays under 30 seconds count towards listening time but not rankings. Change this with `--min-seconds`.
 - Days follow your computer's time zone.
 - Release years are those of the album Spotify links to, so a remaster or compilation can look newer than the song.
-- Release years are saved in `.spotify-tools-cache.json`, so later runs are quicker.
+- Spotify counts every song it looks up towards your quota. The most played songs go first, and if the quota runs out you
+  can run the same command later to fill in the rest.
 - `--offline` skips release years, and then needs no sign-in.
 
 The export contains personal data such as IP addresses. Git ignores the usual file names, but
@@ -60,11 +61,18 @@ copy of a track, `dedupe` puts one back, so its "date added" becomes today.
 The original album is a guess from the release type, the edition name and the year, so check the preview.
 Its backup holds the songs it removed, and `restore` puts them in a playlist.
 
-Spotify limits how many requests your app can make. Each command that reads liked songs makes one request per 50
-songs, so running several in a row on a large library can use up the quota for about a day. The tools stop and say
-when to try again.
-
 Run any command with `--help` for all its options.
+
+## Saved data
+
+Spotify limits how many requests your app can make, and using up that quota can block it for about a day. To avoid that, the tools
+keep a copy of your liked songs, playlists and release years in `.spotify-tools-cache/`, and ask Spotify only for what changed:
+
+- **Liked songs:** new likes are at the top of the list, so an update usually takes one request. Songs you unliked elsewhere take a few more.
+- **Playlists:** a playlist is read again only when Spotify says it has changed.
+
+Use `spotify-tools --refresh <command>` to read everything again, for example if Spotify has corrected an album.
+If the quota runs out, the tools stop and say when to try again.
 
 ## Tests
 

@@ -11,7 +11,7 @@ from requests.adapters import HTTPAdapter
 from spotipy.oauth2 import SpotifyOAuth
 from urllib3.util import Retry
 
-from .errors import ToolError
+from .errors import QuotaError, ToolError
 
 SCOPES = " ".join([
     "user-library-read",
@@ -37,7 +37,7 @@ class ShortRetry(Retry):
         wait = self.get_retry_after(response) or 0
         if wait > LONGEST_WAIT:
             until = datetime.now() + timedelta(seconds=wait)
-            raise ToolError(f"Spotify's request quota is used up. Try again after {until:%Y-%m-%d %H:%M}.")
+            raise QuotaError(f"Spotify's request quota is used up. Try again after {until:%Y-%m-%d %H:%M}.")
         return super().sleep_for_retry(response)
 
 

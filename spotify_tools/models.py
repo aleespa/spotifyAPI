@@ -46,6 +46,7 @@ class Playlist:
     total: int
     public: bool | None = None
     collaborative: bool = False
+    snapshot: str = ""  # Changes whenever the playlist does.
 
 
 def _normalise(text: str) -> str:
@@ -89,4 +90,5 @@ def parse_playlist(data: dict) -> Playlist:
         total=contents.get("total", 0),
         public=data.get("public"),
         collaborative=bool(data.get("collaborative")),
+        snapshot=data.get("snapshot_id") or "",
     )
