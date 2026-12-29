@@ -162,8 +162,8 @@ credentials.toml
 # Playlist backups written by spotify-tools
 backups/
 
-# Release years saved by spotify-tools
-.spotify-tools-cache.json
+# Data saved by spotify-tools to avoid repeat requests
+.spotify-tools-cache/
 
 # Spotify data exports, which contain personal data such as IP addresses
 my_spotify_data*

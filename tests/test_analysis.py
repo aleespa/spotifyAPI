@@ -1,9 +1,11 @@
 import json
 import zipfile
+from datetime import datetime, timedelta
 
 import pytest
 from conftest import track
 from spotipy.exceptions import SpotifyOauthError
+from urllib3 import HTTPResponse
 
 from spotify_tools import auth, cli
 from spotify_tools.errors import ToolError
@@ -98,6 +100,22 @@ def test_credentials(tmp_path, monkeypatch):
     path.write_text('client_id="a"\nclient_secret="b"\nredirect_uri="http://localhost:8000"')
     with pytest.raises(ToolError, match="localhost"):
         auth.load_credentials(path)
+
+
+@pytest.mark.parametrize("wait, stops", [("1", False), ("85694", True)])
+def test_long_rate_limits_stop_with_a_message(monkeypatch, wait, stops):
+    slept = []
+    monkeypatch.setattr("time.sleep", slept.append)
+    response = HTTPResponse(status=429, headers={"Retry-After": wait})
+    retry = auth.build_session().get_adapter("https://api.spotify.com").max_retries
+    if stops:
+        expected = datetime.now() + timedelta(seconds=int(wait))
+        with pytest.raises(ToolError, match=f"after {expected:%Y-%m-%d}"):
+            retry.sleep(response)
+        assert slept == []
+    else:
+        retry.sleep(response)
+        assert slept == [1]
 
 
 def test_expired_sign_in(run, spotify, tmp_path):

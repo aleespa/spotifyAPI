@@ -5,15 +5,17 @@ import pytest
 from spotify_tools import auth, cli
 
 
-def track(uri, name, artist, release="2000-01-01", local=False):
+def track(uri, name, artist, release="2000-01-01", local=False, isrc=None, album="Album", ms=180_000, album_type="album", playable=True):
     return {
         "uri": uri if ":" in uri else f"spotify:track:{uri}",
         "type": "track",
         "name": name,
         "artists": [{"name": artist}],
-        "album": {"name": "Album", "release_date": release},
-        "duration_ms": 180_000,
+        "album": {"id": album, "name": album, "album_type": album_type, "release_date": release},
+        "duration_ms": ms,
         "is_local": local,
+        "is_playable": playable,
+        "external_ids": {"isrc": isrc} if isrc else {},
     }
 
 
@@ -26,6 +28,7 @@ class FakeSpotify:
         self.lists = {}
         self.writes = []
         self.lookups = 0
+        self.reads = []
 
     def put(self, *tracks):
         for t in tracks:
@@ -35,9 +38,14 @@ class FakeSpotify:
     def make(self, playlist_id, name, uris, owner="me"):
         self.lists[playlist_id] = {"name": name, "uris": list(uris), "owner": owner}
 
+    def reset(self):
+        self.reads.clear()
+        self.writes.clear()
+
     def _page(self, items, start=0):
         end = start + 2
-        return {"items": items[start:end], "next": (items, end) if end < len(items) else None}
+        self.reads.append(start)
+        return {"items": items[start:end], "total": len(items), "next": (items, end) if end < len(items) else None}
 
     def next(self, page):
         return self._page(*page["next"]) if page["next"] else None
@@ -48,12 +56,14 @@ class FakeSpotify:
     def current_user_playlists(self, limit):
         assert limit <= 50
         return self._page([
-            {"id": i, "name": p["name"], "owner": {"id": p["owner"]}, "items": {"total": len(p["uris"])}}
+            {"id": i, "name": p["name"], "owner": {"id": p["owner"]}, "items": {"total": len(p["uris"])}, "snapshot_id": str(p["uris"])}
             for i, p in self.lists.items()
         ])
 
-    def current_user_saved_tracks(self, limit):
-        return self._page([{"added_at": "2023-05-01T00:00:00Z", "track": self.catalogue[u]} for u in self.saved])
+    def current_user_saved_tracks(self, limit, offset=0):
+        return self._page(
+            [{"added_at": f"2023-05-01T{u}", "track": self.catalogue[u]} for u in self.saved], offset
+        )
 
     def playlist_items(self, playlist_id, limit):
         # "track" can be a flag rather than the track itself, so tools must read "item".
@@ -81,6 +91,11 @@ class FakeSpotify:
         items = self.lists[playlist_id]["uris"]
         items[:] = [u for u in items if u not in uris]
         self.writes.append("remove")
+
+    def current_user_saved_tracks_delete(self, uris):
+        assert 0 < len(uris) <= 40
+        self.saved = [u for u in self.saved if u not in uris]
+        self.writes.append("unlike")
 
     def tracks(self, uris):
         assert len(uris) <= 50

@@ -35,7 +35,8 @@ year and can't show release years.
 - Plays under 30 seconds count towards listening time but not rankings. Change this with `--min-seconds`.
 - Days follow your computer's time zone.
 - Release years are those of the album Spotify links to, so a remaster or compilation can look newer than the song.
-- Release years are saved in `.spotify-tools-cache.json`, so later runs are quicker.
+- Spotify counts every song it looks up towards your quota. The most played songs go first, and if the quota runs out you
+  can run the same command later to fill in the rest.
 - `--offline` skips release years, and then needs no sign-in.
 
 The export contains personal data such as IP addresses. Git ignores the usual file names, but
@@ -49,13 +50,30 @@ These commands only show a preview until you add `--apply`.
 | --- | --- |
 | `spotify-tools year-playlists 1990 2018-2023` | Makes a playlist per release year from your liked songs, one song per artist. Running it again adds only what is missing |
 | `spotify-tools dedupe "Road trip"` | Keeps the first copy of each repeated track |
+| `spotify-tools dedupe liked` | Unlikes extra copies of the same recording from other releases, keeping the one on the original album. `--keep oldest` keeps the one you liked first |
 | `spotify-tools merge "Road trip" liked --into "Everything"` | Combines playlists into a new one |
 | `spotify-tools restore backups/<file>.json` | Recreates a playlist from a backup, as a new playlist |
 
-New playlists are private unless you add `--public`. `dedupe` saves a backup in `backups/` first. When Spotify removes every
+New playlists are requested as private unless you add `--public`, but Spotify can ignore that. To be sure, use
+**Make private** in the Spotify app, because its API has no setting that restricts who can open a playlist. `dedupe` saves a backup in `backups/` first. When Spotify removes every
 copy of a track, `dedupe` puts one back, so its "date added" becomes today.
 
+`dedupe liked` compares the recording code (ISRC) and length, so live versions, remixes and different performances stay.
+The original album is a guess from the release type, the edition name and the year, so check the preview.
+Its backup holds the songs it removed, and `restore` puts them in a playlist.
+
 Run any command with `--help` for all its options.
+
+## Saved data
+
+Spotify limits how many requests your app can make, and using up that quota can block it for about a day. To avoid that, the tools
+keep a copy of your liked songs, playlists and release years in `.spotify-tools-cache/`, and ask Spotify only for what changed:
+
+- **Liked songs:** new likes are at the top of the list, so an update usually takes one request. Songs you unliked elsewhere take a few more.
+- **Playlists:** a playlist is read again only when Spotify says it has changed.
+
+Use `spotify-tools --refresh <command>` to read everything again, for example if Spotify has corrected an album.
+If the quota runs out, the tools stop and say when to try again.
 
 ## Tests
 

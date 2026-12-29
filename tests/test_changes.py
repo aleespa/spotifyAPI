@@ -65,6 +65,53 @@ def test_dedupe_by_song(spotify, run):
     assert spotify.lists["p"]["uris"] == uris("c", "a")
 
 
+def test_dedupe_liked(spotify, run, tmp_path):
+    spotify.saved = spotify.put(
+        track("hits", "Song", "Abba", isrc="US-1", album="Hits", ms=181_000),
+        track("lp", "Song - Remaster", "Abba", isrc="US1", album="LP"),
+        track("lp2", "Other", "Abba", isrc="US2", album="LP"),
+        track("best1", "Third", "Abba", isrc="US4", album="Best", album_type="compilation"),
+        track("best2", "Fourth", "Abba", album="Best", album_type="compilation"),
+        track("single", "Third", "Abba", isrc="US4", album="Single"),
+        track("live", "Song", "Abba", isrc="US3", album="Live"),
+        track("long", "Song", "Abba", isrc="US1", album="Long", ms=300_000),
+        track("none", "Song", "Abba"),
+    )
+    before = list(spotify.saved)
+    assert "2 of 9 liked songs to unlike" in run("dedupe", "liked")
+    assert spotify.saved == before
+    run("dedupe", "liked", "--apply")
+    assert spotify.saved == [u for u in before if u not in uris("hits", "best1")]
+    assert "no copies" in run("dedupe", "liked", "--apply")
+    (backup,) = (tmp_path / "backups").iterdir()
+    run("restore", backup, "--apply")
+    assert spotify.lists["new0"]["uris"] == uris("hits", "best1")
+
+
+@pytest.mark.parametrize("other", [
+    {"album": "Hits", "album_type": "compilation", "release": "1960"},
+    {"album": "Song", "album_type": "single", "release": "1960"},
+    {"album": "LP (Deluxe Edition)", "release": "1970"},
+    {"album": "LP (Reissue)", "release": "2009"},
+    {"album": "LP", "release": "1960", "playable": False},
+])
+def test_dedupe_liked_prefers_the_original_album(spotify, run, other):
+    spotify.saved = spotify.put(
+        track("other", "Song", "Abba", isrc="US1", **other),
+        track("lp", "Song", "Abba", isrc="US1", album="LP", release="1970-05-01"),
+    )
+    run("dedupe", "liked", "--apply")
+    assert spotify.saved == uris("lp")
+
+
+def test_dedupe_liked_keeps_oldest_and_splits_batches(spotify, run):
+    songs = [track(f"{c}{i}", f"S{i}", "Abba", isrc=f"X{i}") for c in "ab" for i in range(50)]
+    spotify.saved = spotify.put(*songs)
+    run("dedupe", "liked", "--keep", "oldest", "--apply")
+    assert len(spotify.saved) == 50
+    assert spotify.writes == ["unlike", "unlike"]
+
+
 def test_dedupe_refuses_playlists_of_others(spotify, run):
     spotify.make("p", "Mix", [], owner="someone")
     assert "belongs to someone else" in run("dedupe", "p", code=1)

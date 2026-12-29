@@ -10,10 +10,14 @@ class Track:
     name: str
     artists: tuple[str, ...]
     album: str = ""
+    album_id: str = ""
+    album_type: str = ""
     release_date: str = ""
     duration_ms: int = 0
     added_at: str = ""
     is_local: bool = False
+    playable: bool = True
+    isrc: str = ""  # The code that identifies one recording across releases.
 
     @property
     def artist(self) -> str:
@@ -42,6 +46,7 @@ class Playlist:
     total: int
     public: bool | None = None
     collaborative: bool = False
+    snapshot: str = ""  # Changes whenever the playlist does.
 
 
 def _normalise(text: str) -> str:
@@ -64,10 +69,14 @@ def parse_track(data: dict, added_at: str = "", is_local: bool = False) -> Track
         name=data.get("name") or "",
         artists=tuple(a.get("name") or "" for a in data.get("artists") or []),
         album=album.get("name") or "",
+        album_id=album.get("id") or "",
+        album_type=album.get("album_type") or "",
         release_date=album.get("release_date") or "",
         duration_ms=data.get("duration_ms") or 0,
         added_at=added_at,
         is_local=is_local or bool(data.get("is_local")),
+        playable=data.get("is_playable") is not False,
+        isrc=((data.get("external_ids") or {}).get("isrc") or "").upper().replace("-", ""),
     )
 
 
@@ -81,4 +90,5 @@ def parse_playlist(data: dict) -> Playlist:
         total=contents.get("total", 0),
         public=data.get("public"),
         collaborative=bool(data.get("collaborative")),
+        snapshot=data.get("snapshot_id") or "",
     )
